@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>React To-Do Lab</title>
+
+  <!-- Meta tag agar saat di-Add to Home Screen di iPad/iPhone tampil seperti aplikasi -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="To-Do Lab" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M20 33l8 8 16-18' fill='none' stroke='white' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%234f46e5'/%3E%3Cpath d='M54 94l24 24 48-54' fill='none' stroke='white' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS via CDN (tanpa perlu npm / build) -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+  <!-- React 18 & ReactDOM 18 -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+
+  <!-- Babel Standalone: menerjemahkan JSX langsung di browser -->
+  <script src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js" crossorigin></script>
+
+  <style>
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 antialiased">
+  <!-- Tempat React me-render seluruh aplikasi -->
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // =========================================================================
+    // IKON SVG SEDERHANA (agar tidak perlu library ikon eksternal)
+    // =========================================================================
+    const IconCheck = ({ className = "h-4 w-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 6 9 17l-5-5" />
+      </svg>
+    );
+
+    const IconPlus = ({ className = "h-4 w-4" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12h14M12 5v14" />
+      </svg>
+    );
+
+    const IconPencil = ({ className = "h-3.5 w-3.5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+        <path d="m15 5 4 4" />
+      </svg>
+    );
+
+    const IconTrash = ({ className = "h-3.5 w-3.5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6h18" />
+        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      </svg>
+    );
+
+    const IconX = ({ className = "h-3.5 w-3.5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    );
+
+    const IconListTodo = ({ className = "h-5 w-5" }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="5" width="6" height="6" rx="1" />
+        <path d="m3 17 2 2 4-4" />
+        <path d="M13 6h8M13 12h8M13 18h8" />
+      </svg>
+    );
+
+    // =========================================================================
+    // KONSTANTA & HELPER PENYIMPANAN (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = "react-lesson-todo-tasks-v1";
+
+    const STARTER_TASKS = [
+      { id: 1, text: "Try clicking the circle to complete a task", completed: false },
+      { id: 2, text: "Edit this task using the pencil icon", completed: false },
+      { id: 3, text: "Refresh the page to confirm tasks stay saved", completed: true },
+    ];
+
+    function loadSavedTasks() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return STARTER_TASKS;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : STARTER_TASKS;
+      } catch {
+        return STARTER_TASKS;
+      }
+    }
+
+    // =========================================================================
+    // KOMPONEN 1: TaskForm
+    // Controlled input (useState) + event onSubmit + kirim data via prop onAdd
+    // =========================================================================
+    function TaskForm({ onAdd }) {
+      const [inputText, setInputText] = useState("");
+
+      function handleSubmit(event) {
+        event.preventDefault();
+        const trimmed = inputText.trim();
+        if (!trimmed) return;
+        onAdd(trimmed);
+        setInputText("");
+      }
+
+      return (
+        <form onSubmit={handleSubmit} className="flex gap-2">
+          <input
+            type="text"
+            value={inputText}
+            onChange={(event) => setInputText(event.target.value)}
+            placeholder="Add a new task..."
+            aria-label="New task"
+            className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+          />
+          <button
+            type="submit"
+            disabled={!inputText.trim()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <IconPlus className="h-4 w-4" />
+            <span>Add</span>
+          </button>
+        </form>
+      );
+    }
+
+    // =========================================================================
+    // KOMPONEN 2: FilterBar
+    // Menerima data filter & jumlah tugas lewat props, lalu render tombol list
+    // =========================================================================
+    const FILTERS = [
+      { id: "all", label: "All" },
+      { id: "active", label: "Active" },
+      { id: "completed", label: "Completed" },
+    ];
+
+    function FilterBar({ activeFilter, counts, onFilterChange, onClearCompleted }) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+            {FILTERS.map((filter) => {
+              const isActive = activeFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  onClick={() => onFilterChange(filter.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    isActive
+                      ? "bg-white text-indigo-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <span>{filter.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                      isActive
+                        ? "bg-indigo-50 text-indigo-600"
+                        : "bg-slate-200/70 text-slate-500"
+                    }`}
+                  >
+                    {counts[filter.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {counts.completed > 0 && (
+            <button
+              type="button"
+              onClick={onClearCompleted}
+              className="text-xs font-medium text-slate-500 transition hover:text-rose-600"
+            >
+              Clear completed ({counts.completed})
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // KOMPONEN 3: TaskItem
+    // Punya state lokal (isEditing, draft) khusus untuk satu baris tugas ini
+    // =========================================================================
+    function TaskItem({ task, onToggle, onEdit, onDelete }) {
+      const [isEditing, setIsEditing] = useState(false);
+      const [draft, setDraft] = useState(task.text);
+
+      function startEditing() {
+        setDraft(task.text);
+        setIsEditing(true);
+      }
+
+      function cancelEditing() {
+        setDraft(task.text);
+        setIsEditing(false);
+      }
+
+      function saveEdit() {
+        const trimmed = draft.trim();
+        if (!trimmed) {
+          cancelEditing();
+          return;
+        }
+        onEdit(task.id, trimmed);
+        setIsEditing(false);
+      }
+
+      function handleKeyDown(event) {
+        if (event.key === "Enter") saveEdit();
+        if (event.key === "Escape") cancelEditing();
+      }
+
+      return (
+        <li className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm transition hover:border-slate-300">
+          <button
+            type="button"
+            onClick={() => onToggle(task.id)}
+            aria-label={task.completed ? "Mark as active" : "Mark as completed"}
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
+              task.completed
+                ? "border-emerald-500 bg-emerald-500 text-white"
+                : "border-slate-300 bg-white hover:border-indigo-500"
+            }`}
+          >
+            {task.completed && <IconCheck className="h-3 w-3" />}
+          </button>
+
+          {isEditing ? (
+            <div className="flex flex-1 items-center gap-2">
+              <input
+                type="text"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={handleKeyDown}
+                autoFocus
+                aria-label="Edit task text"
+                className="flex-1 rounded-lg border border-indigo-400 bg-indigo-50/30 px-2.5 py-1 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-indigo-100"
+              />
+              <button
+                type="button"
+                onClick={saveEdit}
+                aria-label="Save edit"
+                className="rounded-lg bg-indigo-600 p-1.5 text-white transition hover:bg-indigo-700"
+              >
+                <IconCheck className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={cancelEditing}
+                aria-label="Cancel edit"
+                className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition hover:bg-slate-200"
+              >
+                <IconX className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <span
+                onDoubleClick={startEditing}
+                title="Double-click to edit"
+                className={`flex-1 cursor-text text-sm leading-snug break-words transition ${
+                  task.completed ? "text-slate-400 line-through" : "text-slate-800"
+                }`}
+              >
+                {task.text}
+              </span>
+
+              <div className="flex items-center gap-1 sm:opacity-70 sm:transition sm:group-hover:opacity-100">
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  aria-label="Edit task"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600"
+                >
+                  <IconPencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(task.id)}
+                  aria-label="Delete task"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <IconTrash className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          )}
+        </li>
+      );
+    }
+
+    // =========================================================================
+    // KOMPONEN UTAMA: App
+    // Menyimpan state utama (tasks, activeFilter) + auto-save via useEffect
+    // =========================================================================
+    function App() {
+      const [tasks, setTasks] = useState(() => loadSavedTasks());
+      const [activeFilter, setActiveFilter] = useState("all");
+
+      // Simpan otomatis ke localStorage setiap kali daftar `tasks` berubah.
+      useEffect(() => {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch {
+          // Lewati jika penyimpanan browser dibatasi.
+        }
+      }, [tasks]);
+
+      function handleAddTask(text) {
+        const newTask = {
+          id: Date.now(),
+          text,
+          completed: false,
+        };
+        setTasks((prevTasks) => [newTask, ...prevTasks]);
+      }
+
+      function handleToggleTask(id) {
+        setTasks((prevTasks) =>
+          prevTasks.map((task) =>
+            task.id === id ? { ...task, completed: !task.completed } : task
+          )
+        );
+      }
+
+      function handleEditTask(id, newText) {
+        setTasks((prevTasks) =>
+          prevTasks.map((task) =>
+            task.id === id ? { ...task, text: newText } : task
+          )
+        );
+      }
+
+      function handleDeleteTask(id) {
+        setTasks((prevTasks) => prevTasks.filter((task) => task.id !== id));
+      }
+
+      function handleClearCompleted() {
+        setTasks((prevTasks) => prevTasks.filter((task) => !task.completed));
+      }
+
+      const counts = {
+        all: tasks.length,
+        active: tasks.filter((t) => !t.completed).length,
+        completed: tasks.filter((t) => t.completed).length,
+      };
+
+      const visibleTasks = tasks.filter((task) => {
+        if (activeFilter === "active") return !task.completed;
+        if (activeFilter === "completed") return task.completed;
+        return true;
+      });
+
+      const progressPercent =
+        counts.all > 0 ? Math.round((counts.completed / counts.all) * 100) : 0;
+
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/40 to-slate-100 px-4 py-8 text-slate-900 sm:py-12">
+          <div className="mx-auto w-full max-w-xl">
+            <header className="mb-6 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-200">
+                  <IconListTodo className="h-5 w-5" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                    React To-Do Lab
+                  </h1>
+                  <p className="text-xs text-slate-500">
+                    Saved automatically in your browser
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className="text-lg font-bold tabular-nums text-indigo-600">
+                  {progressPercent}%
+                </span>
+                <p className="text-[11px] font-medium text-slate-500">done</p>
+              </div>
+            </header>
+
+            <div className="mb-5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            <main className="space-y-5 rounded-2xl border border-slate-200/70 bg-white/80 p-4 shadow-xl shadow-slate-200/50 backdrop-blur sm:p-6">
+              <TaskForm onAdd={handleAddTask} />
+
+              <FilterBar
+                activeFilter={activeFilter}
+                counts={counts}
+                onFilterChange={setActiveFilter}
+                onClearCompleted={handleClearCompleted}
+              />
+
+              {visibleTasks.length > 0 ? (
+                <ul className="space-y-2.5">
+                  {visibleTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      onToggle={handleToggleTask}
+                      onEdit={handleEditTask}
+                      onDelete={handleDeleteTask}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-10 text-center">
+                  <p className="text-sm font-medium text-slate-700">
+                    {activeFilter === "all"
+                      ? "No tasks yet — add your first one above."
+                      : `No ${activeFilter} tasks right now.`}
+                  </p>
+                  {activeFilter !== "all" && tasks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveFilter("all")}
+                      className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
+                    >
+                      Show all tasks
+                    </button>
+                  )}
+                </div>
+              )}
+            </main>
+
+            <footer className="mt-4 text-center text-xs text-slate-400">
+              Tip: double-click a task to edit it, press{" "}
+              <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] text-slate-600">
+                Enter
+              </kbd>{" "}
+              to save or{" "}
+              <kbd className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] text-slate-600">
+                Esc
+              </kbd>{" "}
+              to cancel.
+            </footer>
+          </div>
+        </div>
+      );
+    }
+
+    // Render komponen App ke dalam <div id="root">
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
